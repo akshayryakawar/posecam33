@@ -1,0 +1,33 @@
+{
+  "name": "PoseCam — Pose Reference Camera",
+  "short_name": "PoseCam",
+  "description": "Overlay a reference pose on your live camera feed to recreate photos perfectly.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0a0f",
+  "theme_color": "#8b5cf6",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["photography", "utilities"],
+  "screenshots": [],
+  "shortcuts": [
+    {
+      "name": "Open Camera",
+      "url": "./index.html",
+      "description": "Open PoseCam immediately"
+    }
+  ]
+}

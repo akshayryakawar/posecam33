@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="PoseCam — Overlay a reference pose image on your live camera to recreate photos and poses perfectly." />
+  <meta name="theme-color" content="#0a0a0f" id="meta-theme" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PoseCam" />
+  <title>PoseCam — Pose Reference Camera</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ════════════════════════════════════════
+       STARTUP SCREEN
+  ════════════════════════════════════════ -->
+  <div id="startup-screen">
+    <div class="startup-logo">📸</div>
+    <div class="startup-title">PoseCam</div>
+    <div class="startup-subtitle">Place a pose reference over your live camera to recreate photos perfectly.</div>
+    <div class="spinner"></div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       CAMERA ERROR
+  ════════════════════════════════════════ -->
+  <div id="camera-error">
+    <div class="err-icon">📷</div>
+    <h3>Camera Not Available</h3>
+    <p>Please allow camera access and reload the page. Camera requires HTTPS or localhost.</p>
+    <button class="btn-primary" onclick="location.reload()">Try Again</button>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       CAMERA LAYER
+  ════════════════════════════════════════ -->
+  <video id="camera-feed" playsinline autoplay muted></video>
+
+  <!-- ════════════════════════════════════════
+       GRID CANVAS (composition guide)
+  ════════════════════════════════════════ -->
+  <canvas id="grid-canvas"></canvas>
+
+  <!-- ════════════════════════════════════════
+       POSE OVERLAY
+  ════════════════════════════════════════ -->
+  <div id="overlay-wrapper" role="img" aria-label="Pose reference overlay">
+    <img id="pose-overlay" src="" alt="Pose reference" draggable="false" />
+    <div class="overlay-handle handle-nw" data-handle="nw" aria-label="Resize top-left"></div>
+    <div class="overlay-handle handle-ne" data-handle="ne" aria-label="Resize top-right"></div>
+    <div class="overlay-handle handle-sw" data-handle="sw" aria-label="Resize bottom-left"></div>
+    <div class="overlay-handle handle-se" data-handle="se" aria-label="Resize bottom-right"></div>
+    <div class="overlay-handle handle-rotate" data-handle="rotate" aria-label="Rotate overlay">↻</div>
+    <div id="overlay-lock-indicator" aria-hidden="true">🔒</div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       ALIGNMENT GUIDES
+  ════════════════════════════════════════ -->
+  <div id="guide-center-h" class="guide guide-h" aria-hidden="true"></div>
+  <div id="guide-center-v" class="guide guide-v" aria-hidden="true"></div>
+
+  <!-- ════════════════════════════════════════
+       COUNTDOWN DISPLAY
+  ════════════════════════════════════════ -->
+  <div id="countdown-display" aria-live="assertive" aria-atomic="true"></div>
+
+  <!-- ════════════════════════════════════════
+       TOP BAR
+  ════════════════════════════════════════ -->
+  <div id="top-bar" role="toolbar" aria-label="Camera controls">
+
+    <!-- Theme Toggle -->
+    <button id="btn-theme" class="icon-btn" title="Toggle Theme (T)" aria-label="Toggle dark/light mode">
+      <svg id="icon-theme" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+        <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+      </svg>
+    </button>
+
+    <!-- Grid Toggle -->
+    <button id="btn-grid" class="icon-btn" title="Toggle Grid (G)" aria-label="Toggle composition grid">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/>
+        <line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/>
+      </svg>
+    </button>
+
+    <!-- Mirror Toggle -->
+    <button id="btn-mirror" class="icon-btn" title="Mirror Camera (M)" aria-label="Toggle mirror mode">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+      </svg>
+    </button>
+
+    <!-- Zoom Control -->
+    <div id="zoom-control" role="group" aria-label="Zoom level">
+      <button id="btn-zoom-out" aria-label="Zoom out">−</button>
+      <span id="zoom-label" aria-live="polite">1×</span>
+      <button id="btn-zoom-in" aria-label="Zoom in">+</button>
+    </div>
+
+    <!-- Flash Toggle -->
+    <button id="btn-flash" class="icon-btn" title="Toggle Flash (F)" aria-label="Toggle flash">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+      </svg>
+    </button>
+
+  </div>
+
+  <!-- ════════════════════════════════════════
+       OVERLAY TOOLBAR (shown when overlay active)
+  ════════════════════════════════════════ -->
+  <div id="overlay-toolbar" class="glass-panel hidden" role="toolbar" aria-label="Overlay controls">
+
+    <!-- Opacity Slider -->
+    <div class="otb-group">
+      <label class="otb-label" for="opacity-slider">Opacity</label>
+      <input type="range" id="opacity-slider" min="0" max="100" value="50"
+             aria-label="Overlay opacity" aria-valuemin="0" aria-valuemax="100" />
+    </div>
+
+    <!-- Flip Horizontal -->
+    <button id="btn-flip-h" class="icon-btn" title="Flip Horizontal" aria-label="Flip overlay horizontally">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>
+        <line x1="12" y1="20" x2="12" y2="4"/>
+      </svg>
+    </button>
+
+    <!-- Flip Vertical -->
+    <button id="btn-flip-v" class="icon-btn" title="Flip Vertical" aria-label="Flip overlay vertically">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"/>
+        <line x1="4" y1="12" x2="20" y2="12"/>
+      </svg>
+    </button>
+
+    <!-- Lock Overlay -->
+    <button id="btn-lock-overlay" class="icon-btn" title="Lock Overlay (L)" aria-label="Lock/unlock overlay position" aria-pressed="false">
+      <svg id="icon-lock" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+    </button>
+
+    <!-- Reset Overlay -->
+    <button id="btn-reset-overlay" class="icon-btn" title="Reset Position" aria-label="Reset overlay position and size">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-5"/>
+      </svg>
+    </button>
+
+    <!-- Remove Overlay -->
+    <button id="btn-remove-overlay" class="icon-btn danger" title="Remove Overlay" aria-label="Remove overlay image">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+      </svg>
+    </button>
+
+  </div>
+
+  <!-- ════════════════════════════════════════
+       BOTTOM BAR
+  ════════════════════════════════════════ -->
+  <div id="bottom-bar" role="toolbar" aria-label="Capture controls">
+
+    <!-- Left controls -->
+    <div class="bb-left">
+      <!-- Timer -->
+      <button id="btn-timer" class="icon-btn" title="Countdown Timer" aria-label="Set countdown timer" aria-expanded="false">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+      </button>
+
+      <!-- Add Pose Overlay -->
+      <button id="btn-add-overlay" class="icon-btn" title="Add Pose Reference (P)" aria-label="Add pose reference image">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+          <line x1="12" y1="5" x2="12" y2="19" style="display:none"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Capture Button (center) -->
+    <button id="btn-capture" aria-label="Capture photo (Space)">
+      <div class="capture-ring"></div>
+      <div class="capture-inner"></div>
+    </button>
+
+    <!-- Right controls -->
+    <div class="bb-right">
+      <!-- Switch Camera -->
+      <button id="btn-switch-camera" class="icon-btn" title="Switch Camera (C)" aria-label="Switch front/rear camera">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7h-3.5l-1.5-3H9L7.5 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+          <circle cx="12" cy="13" r="3"/>
+        </svg>
+      </button>
+
+      <!-- Settings -->
+      <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Open settings">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ════════════════════════════════════════
+       TIMER PANEL (popup)
+  ════════════════════════════════════════ -->
+  <div id="timer-panel" class="glass-panel hidden" role="radiogroup" aria-label="Countdown timer options">
+    <button class="timer-opt active" data-seconds="0" role="radio" aria-checked="true">Off</button>
+    <button class="timer-opt" data-seconds="3" role="radio" aria-checked="false">3s</button>
+    <button class="timer-opt" data-seconds="5" role="radio" aria-checked="false">5s</button>
+    <button class="timer-opt" data-seconds="10" role="radio" aria-checked="false">10s</button>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       MODAL: Image Picker
+  ════════════════════════════════════════ -->
+  <div id="modal-image-picker" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-ip-title">
+    <div class="modal-backdrop" data-close="modal-image-picker"></div>
+    <div class="modal-sheet glass-panel">
+
+      <div class="modal-header">
+        <h2 id="modal-ip-title">Add Pose Reference</h2>
+        <button class="modal-close" data-close="modal-image-picker" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Drop Zone -->
+      <div id="drop-zone" role="button" tabindex="0" aria-label="Drop image here or click to browse">
+        <div class="drop-zone-icon">🖼️</div>
+        <p>Drag &amp; drop a pose image here</p>
+        <p class="subtle">or</p>
+        <button id="btn-file-browse" class="btn-primary">Browse Files</button>
+        <input type="file" id="file-input" accept="image/*" hidden />
+      </div>
+
+      <!-- URL Import -->
+      <div class="url-section">
+        <label for="url-input">Import from URL</label>
+        <div class="url-row">
+          <input type="url" id="url-input" placeholder="https://example.com/pose.jpg"
+                 autocomplete="off" spellcheck="false" />
+          <button id="btn-url-import" class="btn-primary">Import</button>
+        </div>
+        <p class="url-hint">⚠️ Paste a <strong>direct image URL</strong> (.jpg, .png, .webp, .gif). Pinterest/Instagram links are blocked by browser security — right-click the image and copy the direct image address instead.</p>
+      </div>
+
+      <!-- Recent Images -->
+      <div id="recent-section" class="hidden">
+        <label>Recent Images</label>
+        <div id="recent-grid" role="list" aria-label="Recent overlay images"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       MODAL: Capture Preview
+  ════════════════════════════════════════ -->
+  <div id="modal-preview" class="modal centered" role="dialog" aria-modal="true" aria-labelledby="modal-prev-title">
+    <div class="modal-backdrop" data-close="modal-preview"></div>
+    <div class="modal-sheet glass-panel preview-sheet">
+
+      <div class="modal-header">
+        <h2 id="modal-prev-title">Photo Preview</h2>
+        <button class="modal-close" data-close="modal-preview" aria-label="Close">✕</button>
+      </div>
+
+      <div class="preview-container">
+        <img id="preview-image" src="" alt="Captured photo" />
+      </div>
+
+      <div class="preview-actions">
+        <button id="btn-retake" class="btn-secondary">↩ Retake</button>
+        <button id="btn-download" class="btn-primary">💾 Save Photo</button>
+      </div>
+
+      <div id="compare-bar" aria-label="Preview mode">
+        <button id="btn-show-photo" class="compare-btn active" aria-pressed="true">Photo Only</button>
+        <button id="btn-show-overlay-preview" class="compare-btn" aria-pressed="false">With Overlay</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       MODAL: Settings
+  ════════════════════════════════════════ -->
+  <div id="modal-settings" class="modal centered" role="dialog" aria-modal="true" aria-labelledby="modal-set-title">
+    <div class="modal-backdrop" data-close="modal-settings"></div>
+    <div class="modal-sheet glass-panel">
+
+      <div class="modal-header">
+        <h2 id="modal-set-title">Settings</h2>
+        <button class="modal-close" data-close="modal-settings" aria-label="Close">✕</button>
+      </div>
+
+      <div class="settings-list">
+
+        <!-- Keyboard Shortcuts -->
+        <div class="setting-row setting-full-col">
+          <span>Keyboard Shortcuts</span>
+          <div class="shortcuts-grid" style="margin-top:12px;width:100%">
+            <div class="shortcut-item"><kbd>Space</kbd> Capture</div>
+            <div class="shortcut-item"><kbd>C</kbd> Switch Camera</div>
+            <div class="shortcut-item"><kbd>G</kbd> Toggle Grid</div>
+            <div class="shortcut-item"><kbd>M</kbd> Mirror Mode</div>
+            <div class="shortcut-item"><kbd>F</kbd> Flash</div>
+            <div class="shortcut-item"><kbd>T</kbd> Toggle Theme</div>
+            <div class="shortcut-item"><kbd>P</kbd> Add Pose</div>
+            <div class="shortcut-item"><kbd>L</kbd> Lock Overlay</div>
+            <div class="shortcut-item"><kbd>Esc</kbd> Close / Cancel</div>
+            <div class="shortcut-item"><kbd>+/−</kbd> Zoom</div>
+          </div>
+        </div>
+
+        <!-- Clear Recent -->
+        <div class="setting-row">
+          <div>
+            <span>Recent Images</span>
+            <div class="setting-desc">Clear stored overlay history</div>
+          </div>
+          <button id="btn-clear-history" class="btn-danger-sm">Clear</button>
+        </div>
+
+        <!-- Install PWA -->
+        <div class="setting-row">
+          <div>
+            <span>Install App</span>
+            <div class="setting-desc">Add PoseCam to your home screen</div>
+          </div>
+          <button id="btn-install-pwa" class="btn-secondary">Install</button>
+        </div>
+
+        <!-- About -->
+        <div class="setting-row">
+          <div>
+            <span>About PoseCam</span>
+            <div class="setting-desc">v1.0 · Open source · Made with ❤️</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       PWA INSTALL BANNER
+  ════════════════════════════════════════ -->
+  <div id="pwa-banner" class="glass-panel hidden" role="banner">
+    <span style="font-size:28px">📸</span>
+    <div class="pwa-banner-text">
+      <strong>Install PoseCam</strong>
+      <span>Add to home screen for quick access</span>
+    </div>
+    <button id="btn-pwa-install" class="btn-primary" style="white-space:nowrap;font-size:13px;padding:8px 14px">Install</button>
+    <button id="btn-pwa-dismiss" class="modal-close" style="flex-shrink:0">✕</button>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       TOAST CONTAINER
+  ════════════════════════════════════════ -->
+  <div id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- ════════════════════════════════════════
+       HIDDEN CANVASES
+  ════════════════════════════════════════ -->
+  <canvas id="capture-canvas" hidden aria-hidden="true"></canvas>
+  <canvas id="capture-with-overlay-canvas" hidden aria-hidden="true"></canvas>
+
+  <script src="app.js"></script>
+</body>
+</html>
